@@ -9,10 +9,8 @@ const fetch = (...args) =>
 const app = express();
 
 const PORT = process.env.PORT || 10000;
-const COINGECKO_BASE_URL = process.env.COINGECKO_BASE_URL;
-const CACHE_DURATION = Number(process.env.CACHE_DURATION);
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
-const USER_AGENT = process.env.USER_AGENT;
+const CACHE_DURATION = Number(process.env.CACHE_DURATION) || 60000;
+const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '*';
 
 app.use(
   cors({
@@ -20,8 +18,9 @@ app.use(
   })
 );
 
+// Simple cache
 let cache = {};
-let lastFetch = 0;
+let lastFetch = {};
 
 app.get('/api/prices', async (req, res) => {
   const ids = req.query.ids;
@@ -31,39 +30,47 @@ app.get('/api/prices', async (req, res) => {
   }
 
   const now = Date.now();
-  if (cache[ids] && now - lastFetch < CACHE_DURATION) {
+  if (cache[ids] && now - lastFetch[ids] < CACHE_DURATION) {
     return res.json(cache[ids]);
   }
 
   try {
-    const url = `${COINGECKO_BASE_URL}/simple/price?ids=${ids}&vs_currencies=usd`;
+    // CoinCap API
+    const url = `https://api.coincap.io/v2/assets/${ids}`;
 
     const response = await fetch(url, {
       headers: {
-        'User-Agent': USER_AGENT,
         'Accept': 'application/json',
       },
     });
 
     if (!response.ok) {
       const text = await response.text();
-      console.error('CoinGecko response:', text);
-      throw new Error(`CoinGecko error ${response.status}`);
+      console.error('CoinCap response:', text);
+      throw new Error(`CoinCap error ${response.status}`);
     }
 
     const data = await response.json();
 
-    cache[ids] = data;
-    lastFetch = now;
+    // Transform to same format as CoinGecko
+    const formatted = {
+      [ids]: {
+        usd: Number(data.data.priceUsd),
+      },
+    };
 
-    res.json(data);
+    // Save in cache
+    cache[ids] = formatted;
+    lastFetch[ids] = now;
+
+    res.json(formatted);
   } catch (err) {
     console.error('FETCH FAILED:', err.message);
     res.status(500).json({ error: 'Failed to fetch prices' });
   }
 });
 
-// health check
+// Health check
 app.get('/', (req, res) => {
   res.send('Backend running ✅');
 });
