@@ -8,7 +8,7 @@ const fetch = (...args) =>
 
 const app = express();
 
-const PORT = process.env.PORT;
+const PORT = process.env.PORT || 10000;
 const COINGECKO_BASE_URL = process.env.COINGECKO_BASE_URL;
 const CACHE_DURATION = Number(process.env.CACHE_DURATION);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
